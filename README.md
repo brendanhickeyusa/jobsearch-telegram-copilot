@@ -14,6 +14,21 @@ operating rhythm:
 Everything is **safe-by-default**: CRM offline, missing env, LLM failure — all
 degrade to a log line or a graceful Telegram reply, never a crashed scheduled run.
 
+## What it looks like
+
+<p align="center"><img src="docs/screenshots/digest.png" width="420" alt="Morning digest: due follow-ups, weekly gauge, new roles, news hooks, one-tap nudge buttons"></p>
+
+| `draft for <name>` | Sunday review |
+|---|---|
+| ![Two LLM-drafted DM variants with logged-sent buttons](docs/screenshots/draft.png) | ![Weekly stats, narrative, proposed next 15 with lock button](docs/screenshots/weekly-review.png) |
+
+| `due` | `pipeline` + `reply from <name>` |
+|---|---|
+| ![Due list with nudge buttons](docs/screenshots/due.png) | ![Pipeline summary](docs/screenshots/pipeline.png) ![Reply logging confirm flow](docs/screenshots/reply-log.png) |
+
+*All screenshots are real composer output rendered with demo data — regenerate
+them any time with `npx tsx demo/render.ts` + headless Chrome.*
+
 ```
 ┌────────────┐   GET /api/data, /api/news, /api/jobs   ┌───────────────┐
 │ Your CRM   │◄────────────────────────────────────────┤ digest-worker │──► Telegram (morning card)

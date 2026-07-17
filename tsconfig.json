@@ -11,5 +11,5 @@
     "forceConsistentCasingInFileNames": true,
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "workers/**/*.ts", "crm/**/*.ts", "voice.config.ts"]
+  "include": ["src/**/*.ts", "workers/**/*.ts", "crm/**/*.ts", "demo/**/*.ts", "voice.config.ts"]
 }
