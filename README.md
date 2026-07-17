@@ -25,6 +25,14 @@ degrade to a log line or a graceful Telegram reply, never a crashed scheduled ru
 └────────────┘                                         └───────────────┘
 ```
 
+## Quickstart with Claude Code
+
+The fastest path: clone this repo, open it in [Claude Code](https://claude.com/claude-code),
+and say **"set me up"**. The bundled [CLAUDE.md](CLAUDE.md) walks the agent
+through the whole thing — bot creation, env config, a short interview to fill
+in your outreach voice, and it can even **generate a minimal starter CRM** for
+you if you don't have one. Manual setup below.
+
 ## Setup
 
 1. **Install**
