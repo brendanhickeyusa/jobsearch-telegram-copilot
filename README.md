@@ -4,6 +4,8 @@ A Telegram copilot for running a **systematic job search** on top of your own
 local CRM. Four small workers turn a contact/company database into a daily
 operating rhythm:
 
+<p align="center"><img src="docs/screenshots/digest.png" width="440" alt="Morning digest: due follow-ups, weekly gauge, new roles, news hooks, one-tap nudge buttons"></p>
+
 | Worker | Schedule | What it does |
 |---|---|---|
 | `workers/digest-worker.ts` | daily (e.g. 8:00) | Pushes a morning digest: due follow-ups, weekly outbound gauge, new roles, news hooks — with one-tap **"Logged nudge → Name"** buttons |
@@ -15,8 +17,6 @@ Everything is **safe-by-default**: CRM offline, missing env, LLM failure — all
 degrade to a log line or a graceful Telegram reply, never a crashed scheduled run.
 
 ## What it looks like
-
-<p align="center"><img src="docs/screenshots/digest.png" width="420" alt="Morning digest: due follow-ups, weekly gauge, new roles, news hooks, one-tap nudge buttons"></p>
 
 | `draft for <name>` | Sunday review |
 |---|---|
