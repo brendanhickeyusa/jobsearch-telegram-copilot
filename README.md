@@ -53,25 +53,50 @@ you if you don't have one. Manual setup below.
    red lines, your portfolio link. The defaults are placeholders; the drafter
    is only as good as what you put here.
 
-4. **Point it at your CRM** (`CRM_API_URL`, default `http://127.0.0.1:4477`) —
-   see the contract below.
+4. **Start the CRM** — a full reference CRM is included:
+   ```bash
+   npm run crm
+   ```
+   First run creates `crm/data.json` (gitignored — it's your pipeline) from
+   the example seed. **Don't fill it in by hand**: paste
+   [`crm/PROMPT.md`](crm/PROMPT.md) into Claude or ChatGPT and it will
+   research your target companies, find real contacts with real hooks, and
+   output the whole file. (Already have your own CRM? Point `CRM_API_URL` at
+   it — contract below.)
 
 5. **Run**
    ```bash
    npm run bot            # long-running listener
    npm run digest         # one-shot: send the morning digest now
+   npm run jobs-scan      # one-shot: pull live listings from Greenhouse/Lever/Ashby
    npm run hook-scout     # one-shot: triage news into hooks.json
    npm run weekly-review  # one-shot: send the Sunday review
    ```
    Schedule the one-shots with cron / launchd / systemd timers, and keep the
-   bot worker alive with your supervisor of choice (launchd `KeepAlive`,
+   bot worker + CRM alive with your supervisor of choice (launchd `KeepAlive`,
    systemd `Restart=always`, pm2, …).
+
+## The starter CRM (`crm/`)
+
+Zero extra dependencies — `node:http` + one human-readable JSON file:
+
+- **`crm/server.ts`** implements the *entire* contract below, including live
+  **news** (Google News RSS per tier-A company, 30-min cache) and **jobs**.
+- **`crm/jobs-scan.ts`** polls the public, keyless JSON APIs of
+  **Greenhouse / Lever / Ashby** boards for every company with a `careers`
+  config, filters titles by your `roleKeywords`, and tracks the new → closed
+  lifecycle that powers the digest's NEW ROLES section.
+- **`crm/data.json`** is the whole database. Edit it in any editor, ask
+  Claude Code to update it ("mark Acme as interviewing", "add this contact"),
+  or regenerate it with [`crm/PROMPT.md`](crm/PROMPT.md). Writes are atomic;
+  due-list/gauge fields are derived, so there's nothing to keep in sync.
 
 ## CRM API contract
 
-This repo is **bring-your-own-CRM**: any local HTTP service (SQLite + Express,
-Airtable proxy, whatever) that speaks this small JSON API. Only the first two
-endpoints are required — the rest degrade silently when absent.
+The bundled starter CRM speaks this contract, but the workers don't care who
+serves it — any local HTTP service (SQLite + Express, Airtable proxy,
+whatever) works. Only the first two endpoints are required — the rest degrade
+silently when absent.
 
 ### `GET /api/data` (required)
 ```jsonc

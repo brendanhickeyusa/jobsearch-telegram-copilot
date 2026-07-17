@@ -1,0 +1,59 @@
+{
+  "settings": {
+    "weeklyCap": 15,
+    "followUpDays": 4,
+    "parkAfterTouches": 3,
+    "roleKeywords": ["forward deployed", "solutions engineer", "ai engineer"]
+  },
+  "companies": [
+    {
+      "id": 1,
+      "name": "Example AI Co",
+      "tier": "A",
+      "track": "ai_ops",
+      "role_title": "Forward Deployed Engineer",
+      "status": "targeted",
+      "careers": { "provider": "greenhouse", "slug": "exampleaico" },
+      "news_query": "\"Example AI Co\""
+    },
+    {
+      "id": 2,
+      "name": "Sample Systems",
+      "tier": "B",
+      "track": "sales",
+      "role_title": "Enterprise AE",
+      "status": "researching"
+    }
+  ],
+  "contacts": [
+    {
+      "id": 1,
+      "company_id": 1,
+      "name": "Jane Doe",
+      "title": "Head of Engineering",
+      "persona": "hiring_manager",
+      "degree": "2nd",
+      "connection_status": "requested",
+      "hook": "her conference talk on evaluation tooling",
+      "confidence": "high",
+      "flag": null,
+      "warm_paths": [],
+      "touches": []
+    },
+    {
+      "id": 2,
+      "company_id": 1,
+      "name": "John Smith",
+      "title": "Technical Recruiter",
+      "persona": "recruiter",
+      "degree": "3rd",
+      "connection_status": "none",
+      "hook": null,
+      "confidence": "medium",
+      "flag": null,
+      "warm_paths": [],
+      "touches": []
+    }
+  ],
+  "jobs": []
+}

@@ -10,6 +10,8 @@
     "hook-scout": "tsx workers/hook-scout.ts",
     "weekly-review": "tsx workers/weekly-review.ts",
     "find-chat-id": "tsx workers/find-chat-id.ts",
+    "crm": "tsx crm/server.ts",
+    "jobs-scan": "tsx crm/jobs-scan.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

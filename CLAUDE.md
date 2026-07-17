@@ -39,12 +39,14 @@ them elsewhere when a step genuinely requires their phone/browser.
    `README.md` (default `http://127.0.0.1:4477`).
    - If yes: set `CRM_API_URL` if non-default, then verify with a live curl of
      `GET /api/data` and confirm the shape matches.
-   - If no: OFFER TO BUILD ONE. A minimal single-file Express + SQLite (or
-     better-sqlite3) server implementing `/api/data` and `/api/touch` (the two
-     required endpoints) is ~150 lines — generate it in a `crm/` folder, seed
-     it with a few example companies/contacts, and wire `package.json` with a
-     `crm` script. `/api/status`, `/api/news`, `/api/jobs` are optional;
-     the workers degrade silently without them.
+   - If no: use the BUNDLED starter CRM — `npm run crm` (creates
+     `crm/data.json` from the seed on first run). Then **seed their pipeline
+     for them**: run the research flow in `crm/PROMPT.md` yourself — interview
+     them for target role/company profile, use WebSearch to find real
+     companies, real contacts, and real hooks (never invent people or hooks;
+     `hook: null` beats a fabricated one), detect Greenhouse/Lever/Ashby slugs
+     from careers pages, and write `crm/data.json` directly. Finish with
+     `npm run jobs-scan` and confirm listings appear in `GET /api/jobs`.
 
 7. **Verify**: run `npm run digest` — it should send a real digest to their
    Telegram (or log a clear skip reason). Then start `npm run bot` and have
@@ -76,6 +78,16 @@ them elsewhere when a step genuinely requires their phone/browser.
   Telegram-HTML; every dynamic value must pass through `esc()` (or the
   `b()/i()/kv()` helpers that escape internally — never double-escape).
 
+## Ongoing pipeline management
+
+`crm/data.json` is designed for YOU (the agent) to edit on the user's behalf:
+"mark Acme as interviewing" (or `POST /api/status`), "add this contact I just
+met", "flag John as do-not-contact", "retier Sample Systems to A". Rules:
+- Never invent contacts, hooks, or `confidence: "high"` — research or ask.
+- Keep ids unique and `company_id` references valid; leave `touches` alone
+  (the bot writes those via `POST /api/touch`).
+- The file is read per-request by the CRM — no restart needed after edits.
+
 ## Extending
 
 Common asks and where they live:
@@ -85,3 +97,5 @@ Common asks and where they live:
   `draftVariants()` in `workers/bot-worker.ts`
 - CRM client/shapes → `src/api.ts` (keep the "optional endpoints degrade
   silently" contract intact)
+- Due-list / gauge / news / jobs logic → `crm/server.ts`; board scanning →
+  `crm/jobs-scan.ts`
