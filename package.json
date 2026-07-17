@@ -1,0 +1,23 @@
+{
+  "name": "jobsearch-telegram-copilot",
+  "version": "1.0.0",
+  "description": "A Telegram copilot for a systematic job search: daily due-list digest, one-tap touch logging, LLM-drafted outreach DMs in your own voice, nightly news-to-hook triage, and a Sunday review that proposes next week's targets.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "bot": "tsx workers/bot-worker.ts",
+    "digest": "tsx workers/digest-worker.ts",
+    "hook-scout": "tsx workers/hook-scout.ts",
+    "weekly-review": "tsx workers/weekly-review.ts",
+    "find-chat-id": "tsx workers/find-chat-id.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}
