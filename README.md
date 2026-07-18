@@ -91,6 +91,18 @@ you if you don't have one. Manual setup below.
    bot worker + CRM alive with your supervisor of choice (launchd `KeepAlive`,
    systemd `Restart=always`, pm2, …).
 
+## What install looks like
+
+The whole stack is local — a terminal session and a JSON API on
+`127.0.0.1:4477`. This is your machine two minutes after cloning:
+
+<p align="center"><img src="docs/screenshots/install-terminal.png" width="720" alt="Terminal session: npm install, find-chat-id, starting the CRM, jobs-scan pulling live listings, digest sent, bot polling"></p>
+
+<p align="center"><img src="docs/screenshots/crm-api.png" width="720" alt="Browser at 127.0.0.1:4477/api/data showing the starter CRM's live JSON: companies, contacts, due list, weekly gauge"></p>
+
+*The API screenshot is a real response from the running starter CRM
+(`npm run crm` + `npx tsx demo/render-local.ts` regenerates both).*
+
 ## The starter CRM (`crm/`)
 
 Zero extra dependencies — `node:http` + one human-readable JSON file:
