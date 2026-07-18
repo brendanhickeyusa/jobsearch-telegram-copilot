@@ -29,6 +29,29 @@ degrade to a log line or a graceful Telegram reply, never a crashed scheduled ru
 *All screenshots are real composer output rendered with demo data — regenerate
 them any time with `npx tsx demo/render.ts` + headless Chrome.*
 
+### What install looks like
+
+Five commands and the starter CRM is serving your pipeline on localhost:
+
+| Terminal | `127.0.0.1:4477/api/data` |
+|---|---|
+| ![Install and run session: npm install, find-chat-id, crm, jobs-scan, digest, bot](docs/screenshots/install-terminal.png) | ![The starter CRM's live JSON API in a browser](docs/screenshots/crm-api.png) |
+
+### Pair it with a local board (optional)
+
+The digest's **Open board** button and footer link point at whatever
+`DASHBOARD_URL` you set — any local dashboard works. For inspiration, here's
+the author's own local board (a separate ~small static-HTML + SQLite app, not
+included in this repo) running against the same CRM data model, shown with
+demo data:
+
+<p align="center"><img src="docs/screenshots/board-home.png" width="760" alt="Local job-search HQ dashboard: due today, pipeline, gauge, recent activity, tier-A news"></p>
+<p align="center"><img src="docs/screenshots/board-map.png" width="760" alt="Relationship map: companies and contacts by tier with persona color-coding"></p>
+
+| Companies CRM view | Jobs scanner view |
+|---|---|
+| ![Companies grouped by tier with status chips](docs/screenshots/board-companies.png) | ![Job listings with fit criteria and track/seen/dismiss actions](docs/screenshots/board-jobs.png) |
+
 ```
 ┌────────────┐   GET /api/data, /api/news, /api/jobs   ┌───────────────┐
 │ Your CRM   │◄────────────────────────────────────────┤ digest-worker │──► Telegram (morning card)
