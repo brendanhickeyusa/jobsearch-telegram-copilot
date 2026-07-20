@@ -91,16 +91,59 @@ export function composeNewsLines(items: JobsearchNewsItem[], max = 3): string[] 
 }
 
 /**
- * "🆕 Company — title" as an HTML link, max 3, newest-first (the /api/jobs
- * response is already ordered newest-first). Empty array when there's no
- * fresh listings (or jobsData is undefined — CRM predates this endpoint).
+ * "🆕 Company — title" as an HTML link, one per company (newest listing per
+ * company wins) so a board with many near-duplicate postings (e.g. a large
+ * company's regional/vertical AE variants) can't crowd out every other
+ * company, max 8 companies, newest-first. Talent-pool and location-unclear
+ * listings are tagged inline rather than hidden — still real signal, just
+ * not a live req to act on cold. Empty array when there's no fresh listings
+ * (or jobsData is undefined — CRM predates this endpoint).
  */
-export function composeNewRolesLines(jobsData: JobsearchJobsData | undefined, max = 3): string[] {
+export function composeNewRolesLines(jobsData: JobsearchJobsData | undefined, max = 8): string[] {
   if (!jobsData || !jobsData.listings?.length) return [];
-  return jobsData.listings
-    .filter((l) => l.status === "new")
-    .slice(0, max)
-    .map((l) => `🆕 <a href="${esc(l.url)}">${esc(l.company_name)} — ${esc(l.title)}</a>`);
+
+  const seenCompanies = new Set<string>();
+  const perCompany = jobsData.listings.filter((l) => {
+    if (l.status !== "new" || seenCompanies.has(l.company_name)) return false;
+    seenCompanies.add(l.company_name);
+    return true;
+  });
+
+  return perCompany.slice(0, max).map((l) => {
+    const tags = Array.isArray(l.tags) ? (l.tags as string[]) : [];
+    const icon = tags.includes("talent_pool") ? "🗂️" : "🆕";
+    const suffix = tags.includes("location_unclear") ? " ❓loc" : "";
+    return `${icon} <a href="${esc(l.url)}">${esc(l.company_name)} — ${esc(l.title)}</a>${suffix}`;
+  });
+}
+
+/**
+ * Full "new roles" list for the `jobs` bot command — one line per company
+ * (grouped, not per-listing) so a board with dozens of near-duplicate
+ * postings doesn't blow past Telegram's message length limit. Each line
+ * links to one representative listing for that company.
+ */
+export function composeJobsSummary(jobsData: JobsearchJobsData | undefined): string {
+  if (!jobsData || !jobsData.listings?.length) {
+    return card(header("🆕", "New roles"), i("Nothing tracked yet — run npm run jobs-scan."));
+  }
+  const byCompany = new Map<string, { count: number; url: string }>();
+  for (const l of jobsData.listings) {
+    if (l.status !== "new") continue;
+    const existing = byCompany.get(l.company_name);
+    if (existing) existing.count++;
+    else byCompany.set(l.company_name, { count: 1, url: l.url });
+  }
+  if (byCompany.size === 0) {
+    return card(header("🆕", "New roles"), i("No new roles right now."));
+  }
+  const lines = [...byCompany.entries()]
+    .sort((a, b2) => b2[1].count - a[1].count)
+    .map(
+      ([company, { count, url }]) =>
+        `🆕 <a href="${esc(url)}">${esc(company)}</a> — ${count} new role${count === 1 ? "" : "s"}`
+    );
+  return card(header("🆕", `New roles (${jobsData.newCount} across ${byCompany.size} companies)`), lines.join("\n"));
 }
 
 // ============================================================
@@ -260,7 +303,14 @@ export async function composeDigestV2(
 
   const newRolesLines = composeNewRolesLines(jobsData);
   if (newRolesLines.length > 0) {
-    sections.push("", b(`NEW ROLES (${jobsData?.newCount ?? newRolesLines.length})`), newRolesLines.join("\n"));
+    const newCompanyCount = new Set(
+      (jobsData?.listings ?? []).filter((l) => l.status === "new").map((l) => l.company_name)
+    ).size;
+    const countLabel =
+      newCompanyCount > newRolesLines.length
+        ? `${jobsData?.newCount ?? newRolesLines.length} across ${newCompanyCount} companies, showing ${newRolesLines.length}`
+        : `${jobsData?.newCount ?? newRolesLines.length}`;
+    sections.push("", b(`NEW ROLES (${countLabel})`), newRolesLines.join("\n"));
   }
 
   const newsLines = await composeNewsLinesAsync(newsItems);

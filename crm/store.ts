@@ -14,6 +14,8 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import type { LocationPolicy } from "./location-policy";
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const DATA_FILE = process.env.CRM_DATA_FILE ?? join(HERE, "data.json");
 const SEED_FILE = join(HERE, "seed.example.json");
@@ -60,6 +62,10 @@ export interface JobListing {
   title: string;
   url: string;
   location?: string | null;
+  /** Non-exclusionary markers surfaced in the digest — "talent_pool" (evergreen
+   *  posting, not a live req) and/or "location_unclear" (remote with no country
+   *  signal either way). Set by crm/jobs-scan.ts; see crm/location-policy.ts. */
+  tags?: string[];
   source: string;
   status: "new" | "seen" | "tracked" | "closed" | "dismissed";
   first_seen_at: string;
@@ -73,6 +79,9 @@ export interface CrmData {
     followUpDays: number;
     parkAfterTouches: number;
     roleKeywords: string[];
+    /** Optional — see crm/location-policy.ts. Unset = no location filtering
+     *  (same default-open behavior as an empty roleKeywords list). */
+    locationPolicy?: LocationPolicy;
   };
   companies: Company[];
   contacts: Contact[];

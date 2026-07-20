@@ -122,6 +122,8 @@ export type JobsearchJobListing = {
   title: string;
   url: string;
   location?: string | null;
+  /** e.g. "talent_pool", "location_unclear" — see crm/jobs-scan.ts + crm/location-policy.ts. */
+  tags?: string[];
   comp_text?: string | null;
   source?: "ashby" | "greenhouse" | "lever" | "manual" | null;
   track_match?: "ai_ops" | "sales" | "none" | null;

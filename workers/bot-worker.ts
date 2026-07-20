@@ -33,6 +33,7 @@ import { dirname, join } from "node:path";
 import { answerCallbackQuery, type TelegramConfig } from "../src/telegram";
 import {
   getJobsearchData,
+  getJobsearchJobs,
   logJobsearchTouch,
   setJobsearchStatus,
   JobsearchApiError,
@@ -44,6 +45,7 @@ import { jobsearchLLM, JobsearchLLMError } from "../src/llm";
 import {
   composeDueReply,
   composePipelineSummary,
+  composeJobsSummary,
   composeDraftCard,
   fuzzyMatchContacts,
   fuzzyMatchCompanies,
@@ -231,6 +233,7 @@ const HELP_TEXT = card(
   "I understand:",
   "• <code>due</code> — today's due list",
   "• <code>pipeline</code> — status counts + week summary",
+  "• <code>jobs</code> — full new-roles list, grouped by company",
   "• <code>reply from &lt;name&gt; ...</code> — log an inbound reply",
   "• <code>applied to &lt;company&gt;</code> — mark a company applied",
   "• <code>draft for &lt;name&gt;</code> — draft two DM variants for a contact",
@@ -253,6 +256,11 @@ async function handleDue(data: JobsearchData): Promise<void> {
 
 async function handlePipeline(data: JobsearchData): Promise<void> {
   await reply(composePipelineSummary(data));
+}
+
+async function handleJobs(): Promise<void> {
+  const jobsData = await getJobsearchJobs();
+  await reply(composeJobsSummary(jobsData));
 }
 
 /** Builds the "which contact did you mean?" / confirm card for a reply-log intent. */
@@ -534,6 +542,12 @@ async function handleText(rawText: string): Promise<void> {
     await withCrm(async () => {
       const data = await getJobsearchData();
       await handlePipeline(data);
+    });
+    return;
+  }
+  if (lower === "/jobs" || lower === "jobs") {
+    await withCrm(async () => {
+      await handleJobs();
     });
     return;
   }

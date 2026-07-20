@@ -21,9 +21,13 @@
  */
 
 import { loadData, saveData, type Company, type CrmData, type JobListing } from "./store";
+import { classifyLocation, hasLocationPolicy } from "./location-policy";
 
 const LOG = "[jobs-scan]";
 const TIMEOUT_MS = 10_000;
+
+/** Evergreen "keep your resume on file" postings, not a live req — see README. */
+const TALENT_POOL_RE = /talent\s*pool|talent\s*community|talent\s*network/i;
 
 interface BoardJob {
   externalId: string;
@@ -111,10 +115,28 @@ async function main() {
       continue; // do NOT close this company's listings on a failed fetch
     }
 
-    const matched = board.filter((j) => j.url && titleMatches(j.title, data.settings.roleKeywords));
-    const seenKeys = new Set(matched.map((j) => listingKey(company.id, j.externalId)));
+    const titleFiltered = board.filter((j) => j.url && titleMatches(j.title, data.settings.roleKeywords));
 
-    for (const j of matched) {
+    // Location policy runs after title matching: denied listings are excluded
+    // entirely (never written to data.json), same tier as a title mismatch.
+    // "unclear" and talent-pool postings are kept but tagged, not hidden —
+    // they're still real signal, just not something to act on cold. See
+    // crm/location-policy.ts for why title+location are checked together.
+    const policy = data.settings.locationPolicy;
+    const matched: { job: BoardJob; tags: string[] }[] = [];
+    for (const j of titleFiltered) {
+      const tags: string[] = TALENT_POOL_RE.test(j.title) ? ["talent_pool"] : [];
+      if (hasLocationPolicy(policy)) {
+        const { decision } = classifyLocation(j.title, j.location, policy);
+        if (decision === "denied") continue;
+        if (decision === "unclear") tags.push("location_unclear");
+      }
+      matched.push({ job: j, tags });
+    }
+
+    const seenKeys = new Set(matched.map(({ job }) => listingKey(company.id, job.externalId)));
+
+    for (const { job: j, tags } of matched) {
       const key = listingKey(company.id, j.externalId);
       const existing = byKey.get(key);
       if (existing) {
@@ -122,6 +144,7 @@ async function main() {
         existing.title = j.title;
         existing.url = j.url;
         existing.location = j.location;
+        existing.tags = tags;
         if (existing.status === "closed") {
           existing.status = "new"; // re-opened
           existing.closed_at = null;
@@ -134,6 +157,7 @@ async function main() {
           title: j.title,
           url: j.url,
           location: j.location,
+          tags,
           source: company.careers!.provider,
           status: "new",
           first_seen_at: now,
