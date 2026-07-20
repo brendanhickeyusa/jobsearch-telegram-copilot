@@ -15,16 +15,29 @@
  *   POST /api/status  change a company's pipeline status
  *   GET  /api/news    live Google News RSS per company of that tier (30-min cache)
  *   GET  /api/jobs    stored job listings (populate via `npm run jobs-scan`)
+ *   POST /api/draft   two LLM DM variants for a contact (src/draft.ts) — same
+ *                      flag-check-refuses behavior as the bot's "draft for <name>";
+ *                      needs OPENROUTER_API_KEY in .env.local, loaded below
  *
  * Due logic: a contact is due when their last touch was outbound, at least
  * `settings.followUpDays` ago, with fewer than `settings.parkAfterTouches`
  * total outbound touches, at a company in an active status. Untouched
  * contacts are NOT auto-due — the weekly review proposes those.
+ *
+ * No auth on any route, including /api/draft: this assumes localhost-only,
+ * single-user access — the same trust model the rest of this API already
+ * relies on.
  */
+
+import { config } from "dotenv";
+config({ path: ".env.local" });
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 import { loadData, saveData, DATA_FILE, type Company, type Contact, type CrmData, type Touch } from "./store";
+import { draftVariants, DraftRefusedError } from "../src/draft";
+import { JobsearchLLMError } from "../src/llm";
+import type { JobsearchContact, JobsearchCompany, JobsearchTouchRecord } from "../src/api";
 
 const PORT = Number(process.env.CRM_PORT ?? 4477);
 const LOG = "[crm]";
@@ -242,9 +255,56 @@ const server = createServer(async (req, res) => {
       return send(res, 200, apiJobs(await loadData()));
     }
 
+    if (req.method === "POST" && url.pathname === "/api/draft") {
+      const body = await readBody(req);
+      const data = await loadData();
+      // Derived shape (touchCount, lastDirection, warm_paths defaulted) — the
+      // same view the bot drafts from via GET /api/data, so a follow-up vs.
+      // first-touch prompt reads identically from either surface.
+      const view = apiData(data);
+      const contact = view.contacts.find((c) => String(c.id) === String(body.contactId));
+      if (!contact) return send(res, 404, { error: `no contact with id ${body.contactId}` });
+      const company = data.companies.find((c) => String(c.id) === String(contact.company_id));
+      // Store's Touch/Contact types lack the [k: string]: unknown index
+      // signature JobsearchContact/JobsearchTouchRecord declare — re-literal
+      // rather than cast, so excess-property checks still catch real drift.
+      const contactForDraft: JobsearchContact = {
+        ...contact,
+        touches: contact.touches.map((t): JobsearchTouchRecord => ({ ...t })),
+      };
+      const companyForDraft: JobsearchCompany | undefined = company ? { ...company } : undefined;
+      try {
+        const variants = await draftVariants(contactForDraft, companyForDraft);
+        return send(res, 200, {
+          contactId: contact.id,
+          contactName: contact.name,
+          companyName: company?.name ?? "unknown",
+          variantA: variants.a,
+          variantB: variants.b,
+          warnA: variants.warnA,
+          warnB: variants.warnB,
+        });
+      } catch (e) {
+        if (e instanceof DraftRefusedError) {
+          return send(res, 403, { error: "refused", flag: e.flag });
+        }
+        if (e instanceof JobsearchLLMError) {
+          return send(res, 502, { error: e.message });
+        }
+        throw e;
+      }
+    }
+
     return send(res, 404, {
       error: "not found",
-      endpoints: ["GET /api/data", "POST /api/touch", "POST /api/status", "GET /api/news?tier=A", "GET /api/jobs"],
+      endpoints: [
+        "GET /api/data",
+        "POST /api/touch",
+        "POST /api/status",
+        "GET /api/news?tier=A",
+        "GET /api/jobs",
+        "POST /api/draft",
+      ],
     });
   } catch (e) {
     console.error(`${LOG} ${req.method} ${url.pathname} failed:`, (e as Error).message);

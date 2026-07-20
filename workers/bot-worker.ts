@@ -41,7 +41,7 @@ import {
   type JobsearchContact,
   type JobsearchCompany,
 } from "../src/api";
-import { jobsearchLLM, JobsearchLLMError } from "../src/llm";
+import { JobsearchLLMError } from "../src/llm";
 import {
   composeDueReply,
   composePipelineSummary,
@@ -55,14 +55,7 @@ import {
   type InlineKeyboard,
   type WeekPlanContact,
 } from "../src/digest-lib";
-import {
-  VOICE_RULES,
-  SENDER_CONTEXT,
-  DM_MAX_WORDS,
-  templateForPersona,
-  stripEmDashes,
-  countWords,
-} from "../src/voice";
+import { draftVariants, DraftRefusedError, type DraftVariants } from "../src/draft";
 import { esc, b, i, header, card } from "../src/tg-format";
 
 const OFFSET_FILE = join(homedir(), ".local", "share", "jobsearch-copilot", "offset.json");
@@ -344,120 +337,14 @@ async function handleAppliedMatch(data: JobsearchData, query: string): Promise<v
 
 // ============================================================
 // Drafter — "draft for <name>" / "draft <name>" / "draft dm for <name>".
-// One OpenRouter call -> two DM variants, guarded by the voice rules in
-// src/voice.ts. See generateAndSendDraft() for the full
-// flow (fuzzy match -> flag check -> LLM -> post-process -> send + buttons).
+// draftVariants() (the LLM call + flag-check) lives in src/draft.ts, shared
+// with the CRM dashboard's POST /api/draft. This file only owns the
+// Telegram-specific flow: fuzzy match -> draftVariants() -> stash pending
+// -> send card + buttons.
 // ============================================================
-
-interface DraftVariants {
-  a: string;
-  b: string;
-  warnA: boolean;
-  warnB: boolean;
-}
-
-/** Defensively parses the model's {"variantA": "...", "variantB": "..."} reply. */
-function parseVariantsJson(text: string): { variantA: string; variantB: string } | null {
-  const start = text.indexOf("{");
-  const end = text.lastIndexOf("}");
-  if (start < 0 || end <= start) return null;
-  let obj: { variantA?: unknown; variantB?: unknown };
-  try {
-    obj = JSON.parse(text.slice(start, end + 1));
-  } catch {
-    return null;
-  }
-  if (typeof obj.variantA !== "string" || typeof obj.variantB !== "string") return null;
-  if (!obj.variantA.trim() || !obj.variantB.trim()) return null;
-  return { variantA: obj.variantA, variantB: obj.variantB };
-}
-
-/** One retry, asking the model to shorten a single variant to the word cap. Returns null on any failure (best-effort only). */
-async function tryShorten(text: string): Promise<string | null> {
-  try {
-    const system =
-      `${VOICE_RULES}\n\nRewrite the message below so it is ${DM_MAX_WORDS} words or fewer. ` +
-      `Preserve the hook, the link, and the meaning. Output ONLY the rewritten message, no preamble, no quotes, no markdown.`;
-    const result = await jobsearchLLM(system, text, { temperature: 0.4, maxTokens: 300, timeoutMs: 30_000 });
-    return stripEmDashes(result.text.trim());
-  } catch {
-    return null;
-  }
-}
-
-function touchSummary(t: { channel?: string; message?: string } | undefined): string {
-  if (!t) return "";
-  const msg = (t.message ?? "").slice(0, 140);
-  return msg ? ` Last sent (${t.channel ?? "unknown channel"}): "${msg}"` : "";
-}
-
-/** Builds the system/user prompt, calls the LLM once, and post-processes into two ready-to-send variants. */
-async function draftVariants(contact: JobsearchContact, company: JobsearchCompany | undefined): Promise<DraftVariants> {
-  const persona = templateForPersona(contact.persona);
-  const touchCount = contact.touchCount ?? 0;
-  const isFollowUp = touchCount > 0;
-  const lastOutbound = (contact.touches ?? [])
-    .slice()
-    .reverse()
-    .find((t) => t.direction === "outbound");
-
-  const system = [
-    SENDER_CONTEXT,
-    VOICE_RULES,
-    "",
-    "Style example to match closely (personalize the bracketed parts and the hook, do not copy verbatim):",
-    persona.label,
-    persona.body,
-    "",
-    "Respond with STRICT JSON only, no markdown fences, no commentary, matching exactly:",
-    `{"variantA": "<tighter, direct DM>", "variantB": "<warmer, hook-led DM>"}`,
-  ].join("\n");
-
-  const user = [
-    `Contact: ${contact.name} — ${contact.title ?? "no title on file"} (persona: ${contact.persona ?? "unknown"})`,
-    `Company: ${company?.name ?? "unknown"} — role: ${company?.role_title ?? "unknown"} — pipeline status: ${company?.status ?? "unknown"}${company?.tier ? ` — tier ${company.tier}` : ""}`,
-    `LinkedIn degree: ${contact.degree ?? "unknown"}${(contact.warm_paths?.length ?? 0) > 0 ? `, warm paths: ${(contact.warm_paths ?? []).join(", ")}` : ""}`,
-    contact.hook ? `Hook (you MUST use this): ${contact.hook}` : "No hook on file — use a concrete detail about the company or role instead.",
-    contact.confidence ? `Research confidence: ${contact.confidence}` : "",
-    isFollowUp
-      ? `This is a FOLLOW-UP — ${touchCount} prior outbound touch(es) already sent, no reply yet.${touchSummary(lastOutbound)} Write copy that reads as a natural follow-up, not a repeat of the first message.`
-      : "This is the FIRST touch to this contact — no prior outreach sent.",
-    "Write two DM variants: variantA is tighter and more direct, variantB is warmer and leads with the hook. Both must obey every hard constraint above.",
-  ]
-    .filter(Boolean)
-    .join("\n");
-
-  const result = await jobsearchLLM(system, user, { json: true, temperature: 0.8, maxTokens: 700, timeoutMs: 30_000 });
-  const parsed = parseVariantsJson(result.text);
-  if (!parsed) throw new JobsearchLLMError(`could not parse variant JSON from model reply: ${result.text.slice(0, 160)}`);
-
-  let a = stripEmDashes(parsed.variantA);
-  let b2 = stripEmDashes(parsed.variantB);
-  let warnA = false;
-  let warnB = false;
-
-  if (countWords(a) > DM_MAX_WORDS) {
-    const shortened = await tryShorten(a);
-    if (shortened && countWords(shortened) <= DM_MAX_WORDS) a = shortened;
-    else warnA = true;
-  }
-  if (countWords(b2) > DM_MAX_WORDS) {
-    const shortened = await tryShorten(b2);
-    if (shortened && countWords(shortened) <= DM_MAX_WORDS) b2 = shortened;
-    else warnB = true;
-  }
-
-  return { a, b: b2, warnA, warnB };
-}
 
 /** Runs the draft flow for one already-resolved contact: flag check -> LLM -> stash pending -> send card + buttons. */
 async function generateAndSendDraft(data: JobsearchData, contact: JobsearchContact): Promise<void> {
-  const flag = contact.flag ? String(contact.flag).trim() : "";
-  if (flag) {
-    await reply(`Refusing to draft for ${b(contact.name)} — ${esc(flag)}`);
-    return;
-  }
-
   // String-normalized compare — ids are typed string | number and a live
   // string/number mismatch would otherwise silently yield "unknown" company.
   const company = data.companies.find((c) => String(c.id) === String(contact.company_id));
@@ -465,6 +352,10 @@ async function generateAndSendDraft(data: JobsearchData, contact: JobsearchConta
   try {
     variants = await draftVariants(contact, company);
   } catch (e) {
+    if (e instanceof DraftRefusedError) {
+      await reply(`Refusing to draft for ${b(contact.name)} — ${esc(e.flag)}`);
+      return;
+    }
     if (e instanceof JobsearchLLMError) {
       console.error(`${LOG} draft LLM failed:`, e.message);
       await reply(`Couldn't draft right now (LLM error) — try again shortly.`);
