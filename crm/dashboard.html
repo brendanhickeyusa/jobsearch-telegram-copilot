@@ -1,0 +1,701 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job Search Dashboard</title>
+<!--
+  Single static file, vanilla HTML/JS/CSS — no framework, no build step.
+  Served by crm/server.ts at GET /dashboard. Fetches /api/data and /api/jobs
+  from the same origin (this page is only ever served from the same host:port
+  as the API, so plain relative fetch() calls work with no CORS setup).
+
+  No auth: this assumes localhost-only access, the same trust model the rest
+  of the CRM API already relies on (see crm/server.ts's header comment).
+-->
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    margin: 0;
+    padding: 24px;
+    background: #f6f7f9;
+    color: #1a1d24;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .subtitle { color: #6b7280; font-size: 13px; margin: 0 0 20px; }
+  section {
+    background: #fff;
+    border: 1px solid #e2e5ea;
+    border-radius: 10px;
+    padding: 16px 20px;
+    margin-bottom: 20px;
+  }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  h3 { font-size: 14px; margin: 0 0 8px; }
+  h4 { font-size: 13px; margin: 12px 0 4px; }
+
+  .command-bar { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; }
+  .command-group { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #4b5563; }
+  .command-group label { font-weight: 600; }
+  select, input[type=text] {
+    font: inherit;
+    padding: 6px 8px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    min-width: 220px;
+  }
+  button {
+    font: inherit;
+    padding: 7px 14px;
+    border-radius: 6px;
+    border: 1px solid #d1d5db;
+    background: #fff;
+    cursor: pointer;
+  }
+  button:hover { background: #f3f4f6; }
+  button.primary { background: #1a1d24; color: #fff; border-color: #1a1d24; }
+  button.primary:hover { background: #33363f; }
+
+  .pipeline-controls { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px; }
+  .view-toggle { display: flex; gap: 16px; font-size: 13px; }
+  .view-toggle label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+
+  table.pipeline-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.pipeline-table th {
+    text-align: left;
+    cursor: pointer;
+    user-select: none;
+    padding: 8px 10px;
+    border-bottom: 2px solid #e2e5ea;
+    color: #374151;
+    white-space: nowrap;
+  }
+  table.pipeline-table th:hover { color: #111827; }
+  table.pipeline-table td { padding: 8px 10px; border-bottom: 1px solid #eef0f3; }
+  table.pipeline-table tbody tr:hover { background: #fafbfc; }
+
+  .status-pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    background: #eef0f3;
+    text-transform: capitalize;
+  }
+
+  .kanban-columns { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 8px; }
+  .kanban-column { flex: 0 0 200px; background: #f9fafb; border-radius: 8px; padding: 8px; }
+  .kanban-column-header {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: capitalize;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    color: #374151;
+  }
+  .kanban-column-header .count { color: #9ca3af; font-weight: 400; }
+  .kanban-card {
+    background: #fff;
+    border: 1px solid #e2e5ea;
+    border-radius: 6px;
+    padding: 8px;
+    margin-bottom: 8px;
+    font-size: 12px;
+  }
+  .kanban-card-company { font-weight: 600; }
+  .kanban-card-contact { color: #4b5563; margin-top: 2px; }
+
+  .role-card { border-bottom: 1px solid #eef0f3; padding: 10px 0; }
+  .role-card:last-child { border-bottom: none; }
+  .role-main a { color: #1a1d24; text-decoration: none; font-weight: 600; }
+  .role-main a:hover { text-decoration: underline; }
+  .role-meta { font-size: 12px; color: #6b7280; margin-top: 2px; }
+  .badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 10px;
+    background: #ede9fe;
+    color: #5b21b6;
+  }
+  .badge-location_unclear { background: #fee2e2; color: #991b1b; }
+  .badge-talent_pool { background: #ede9fe; color: #5b21b6; }
+
+  .empty { color: #9ca3af; font-style: italic; }
+  pre {
+    white-space: pre-wrap;
+    background: #f9fafb;
+    border: 1px solid #e2e5ea;
+    border-radius: 6px;
+    padding: 10px;
+    font-size: 13px;
+    margin: 4px 0;
+  }
+  .warn { color: #b45309; font-size: 12px; margin: 2px 0; }
+  .draft-variant { margin-bottom: 16px; }
+  .draft-variant:last-child { margin-bottom: 0; }
+
+  #output:empty { display: none; }
+  .output-card ul { margin: 0; padding-left: 20px; }
+  .output-card li { margin-bottom: 4px; font-size: 13px; }
+
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    background: #1a1d24;
+    color: #fff;
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    opacity: 0;
+    transform: translateY(10px);
+    transition: opacity .2s, transform .2s;
+    pointer-events: none;
+    max-width: 360px;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.toast-error { background: #b91c1c; }
+</style>
+</head>
+<body>
+
+  <h1>Job Search Dashboard</h1>
+  <p class="subtitle">Local CRM view — same data and actions as the Telegram bot.</p>
+
+  <section id="command-bar-section">
+    <h2>Commands</h2>
+    <div class="command-bar">
+      <div class="command-group">
+        <label>&nbsp;</label>
+        <button id="due-btn" type="button">Due</button>
+      </div>
+      <div class="command-group">
+        <label>&nbsp;</label>
+        <button id="pipeline-btn" type="button">Pipeline</button>
+      </div>
+      <div class="command-group">
+        <label for="reply-contact">Reply from</label>
+        <select id="reply-contact"></select>
+        <input type="text" id="reply-note" placeholder="optional note">
+        <button id="reply-submit" class="primary" type="button">Log reply</button>
+      </div>
+      <div class="command-group">
+        <label for="applied-company">Applied to</label>
+        <select id="applied-company"></select>
+        <button id="applied-submit" class="primary" type="button">Mark applied</button>
+      </div>
+      <div class="command-group">
+        <label for="draft-contact">Draft for</label>
+        <select id="draft-contact"></select>
+        <button id="draft-submit" class="primary" type="button">Draft</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="output"></div>
+
+  <section id="pipeline-section">
+    <h2>Pipeline</h2>
+    <div class="pipeline-controls">
+      <div class="view-toggle">
+        <label><input type="radio" name="pipeline-view" value="table" checked> Table</label>
+        <label><input type="radio" name="pipeline-view" value="kanban"> Kanban</label>
+      </div>
+      <div id="status-filter-wrap">
+        <label for="status-filter">Status:</label>
+        <select id="status-filter">
+          <option value="all">All</option>
+          <option value="researching">researching</option>
+          <option value="targeted">targeted</option>
+          <option value="applied">applied</option>
+          <option value="interviewing">interviewing</option>
+          <option value="offer">offer</option>
+          <option value="rejected">rejected</option>
+          <option value="parked">parked</option>
+        </select>
+      </div>
+    </div>
+    <div id="table-view-wrap">
+      <div id="table-view"></div>
+    </div>
+    <div id="kanban-view" hidden></div>
+  </section>
+
+  <section id="new-roles-section">
+    <h2>New Roles</h2>
+    <div id="new-roles-list"></div>
+  </section>
+
+  <div id="toast" class="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const $$ = (sel, root) => [...(root || document).querySelectorAll(sel)];
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    }[c]));
+  }
+
+  function formatDate(iso) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  }
+
+  const STATUS_ORDER = ["researching", "targeted", "applied", "interviewing", "offer", "rejected", "parked"];
+
+  const state = {
+    data: null,        // GET /api/data response
+    jobs: null,        // GET /api/jobs response
+    sort: { key: "company", dir: 1 },
+    statusFilter: "all",
+    pendingDraft: null, // { contactId, contactName, companyName, variantA, variantB, warnA, warnB }
+  };
+
+  // ============================================================
+  // Fetch helpers
+  // ============================================================
+
+  async function fetchJSON(url, opts) {
+    const res = await fetch(url, opts);
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(body.error || ("HTTP " + res.status));
+      err.status = res.status;
+      err.body = body;
+      throw err;
+    }
+    return body;
+  }
+
+  async function loadAll() {
+    const [data, jobs] = await Promise.all([fetchJSON("/api/data"), fetchJSON("/api/jobs")]);
+    state.data = data;
+    state.jobs = jobs;
+    renderPipeline();
+    renderNewRoles();
+    populatePickers();
+  }
+
+  async function refreshData() {
+    state.data = await fetchJSON("/api/data");
+    renderPipeline();
+    populatePickers();
+  }
+
+  function companyById(id) {
+    return (state.data.companies || []).find((c) => String(c.id) === String(id));
+  }
+
+  // ============================================================
+  // Toast + output panel (Due / Pipeline / Draft results)
+  // ============================================================
+
+  let toastTimer = null;
+  function toast(msg, isError) {
+    const el = $("#toast");
+    el.textContent = msg;
+    el.className = "toast show" + (isError ? " toast-error" : "");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 4000);
+  }
+
+  function setOutput(title, html) {
+    $("#output").innerHTML = '<section class="output-card"><h3>' + esc(title) + "</h3>" + html + "</section>";
+  }
+
+  // ============================================================
+  // Pipeline: Table view + Kanban view (radio-toggled)
+  // ============================================================
+
+  function buildRows() {
+    return (state.data.contacts || []).map((c) => {
+      const co = companyById(c.company_id);
+      const daysSince = c.lastTouchAt
+        ? Math.floor((Date.now() - new Date(c.lastTouchAt).getTime()) / 86400000)
+        : null;
+      return {
+        id: c.id,
+        company: co ? co.name : "unknown",
+        contact: c.name,
+        persona: c.persona || "",
+        status: (co && co.status) || "unknown",
+        lastTouchAt: c.lastTouchAt || null,
+        daysSince,
+        touchCount: c.touchCount || 0,
+        isFirstDegree: c.degree === "1st",
+        hasWarmPath: (c.warm_paths && c.warm_paths.length) > 0,
+      };
+    });
+  }
+
+  function priorityIcon(row) {
+    return (row.isFirstDegree ? "⭐" : "") + (row.hasWarmPath ? "🤝" : "");
+  }
+
+  const COLUMNS = [
+    { key: "company", label: "Company" },
+    { key: "contact", label: "Contact" },
+    { key: "persona", label: "Persona" },
+    { key: "status", label: "Status" },
+    { key: "lastTouchAt", label: "Last touch" },
+    { key: "daysSince", label: "Days since" },
+    { key: "touchCount", label: "Touches" },
+    { key: "priority", label: "Priority" },
+  ];
+
+  function sortValue(row, key) {
+    if (key === "priority") return (row.isFirstDegree ? 2 : 0) + (row.hasWarmPath ? 1 : 0);
+    if (key === "lastTouchAt") return row.lastTouchAt ? new Date(row.lastTouchAt).getTime() : -Infinity;
+    if (key === "daysSince") return row.daysSince == null ? -Infinity : row.daysSince;
+    if (key === "touchCount") return row.touchCount;
+    return String(row[key] || "").toLowerCase();
+  }
+
+  function renderTable(rows) {
+    const filtered = state.statusFilter === "all" ? rows : rows.filter((r) => r.status === state.statusFilter);
+    const sorted = filtered.slice().sort((a, b) => {
+      const av = sortValue(a, state.sort.key);
+      const bv = sortValue(b, state.sort.key);
+      if (av < bv) return -1 * state.sort.dir;
+      if (av > bv) return 1 * state.sort.dir;
+      return 0;
+    });
+
+    const thead = COLUMNS.map((col) => {
+      const active = state.sort.key === col.key;
+      const arrow = active ? (state.sort.dir === 1 ? " ▲" : " ▼") : "";
+      return '<th data-key="' + col.key + '">' + esc(col.label) + arrow + "</th>";
+    }).join("");
+
+    const rowsHtml = sorted
+      .map(
+        (r) =>
+          "<tr>" +
+          "<td>" + esc(r.company) + "</td>" +
+          "<td>" + esc(r.contact) + "</td>" +
+          "<td>" + esc(r.persona || "—") + "</td>" +
+          '<td><span class="status-pill">' + esc(r.status) + "</span></td>" +
+          "<td>" + (r.lastTouchAt ? esc(formatDate(r.lastTouchAt)) : "never") + "</td>" +
+          "<td>" + (r.daysSince == null ? "—" : r.daysSince) + "</td>" +
+          "<td>" + r.touchCount + "</td>" +
+          "<td>" + (priorityIcon(r) || "—") + "</td>" +
+          "</tr>"
+      )
+      .join("");
+
+    $("#table-view").innerHTML =
+      '<table class="pipeline-table"><thead><tr>' +
+      thead +
+      "</tr></thead><tbody>" +
+      (rowsHtml || '<tr><td colspan="8" class="empty">No contacts match this filter.</td></tr>') +
+      "</tbody></table>";
+
+    $$("#table-view th").forEach((th) => {
+      th.addEventListener("click", () => {
+        const key = th.dataset.key;
+        if (state.sort.key === key) state.sort.dir *= -1;
+        else {
+          state.sort.key = key;
+          state.sort.dir = 1;
+        }
+        renderTable(rows);
+      });
+    });
+  }
+
+  function renderKanban(rows) {
+    const cols = STATUS_ORDER.map((status) => {
+      const inStatus = rows.filter((r) => r.status === status);
+      const cards = inStatus
+        .map(
+          (r) =>
+            '<div class="kanban-card"><div class="kanban-card-company">' +
+            esc(r.company) +
+            '</div><div class="kanban-card-contact">' +
+            esc(r.contact) +
+            " " +
+            priorityIcon(r) +
+            "</div></div>"
+        )
+        .join("");
+      return (
+        '<div class="kanban-column"><div class="kanban-column-header">' +
+        esc(status) +
+        '<span class="count">' + inStatus.length + "</span></div>" +
+        '<div class="kanban-column-body">' +
+        (cards || '<div class="empty">—</div>') +
+        "</div></div>"
+      );
+    }).join("");
+    $("#kanban-view").innerHTML = '<div class="kanban-columns">' + cols + "</div>";
+  }
+
+  function renderPipeline() {
+    const rows = buildRows();
+    renderTable(rows);
+    renderKanban(rows);
+  }
+
+  $$('input[name="pipeline-view"]').forEach((r) => r.addEventListener("change", onViewToggle));
+  function onViewToggle() {
+    const view = $('input[name="pipeline-view"]:checked').value;
+    const isTable = view === "table";
+    $("#table-view-wrap").hidden = !isTable;
+    $("#status-filter-wrap").style.display = isTable ? "" : "none";
+    $("#kanban-view").hidden = isTable;
+  }
+
+  $("#status-filter").addEventListener("change", (e) => {
+    state.statusFilter = e.target.value;
+    renderPipeline();
+  });
+
+  // ============================================================
+  // New Roles — sorted with 1st-degree/warm-path companies first.
+  //
+  // warmCompanyTiers() below intentionally duplicates the logic in
+  // warmCompanyTiers() in src/digest-lib.ts (the Telegram digest's version).
+  // This page has no access to that server-side module (static file, no
+  // build step), so the two must be kept in sync by hand if the tiering
+  // rule ever changes.
+  // ============================================================
+
+  function warmCompanyTiers() {
+    const firstDegree = new Set();
+    const warm = new Set();
+    for (const c of state.data.contacts || []) {
+      const id = String(c.company_id);
+      if (c.degree === "1st") firstDegree.add(id);
+      if ((c.warm_paths && c.warm_paths.length) > 0) warm.add(id);
+    }
+    return { firstDegree, warm };
+  }
+
+  function renderNewRoles() {
+    const listings = ((state.jobs && state.jobs.listings) || []).filter((l) => l.status === "new");
+    const { firstDegree, warm } = warmCompanyTiers();
+    const tier = (l) => {
+      const id = String(l.company_id == null ? "" : l.company_id);
+      if (firstDegree.has(id)) return 0;
+      if (warm.has(id)) return 1;
+      return 2;
+    };
+    // Stable sort — /api/jobs already returns listings newest-first; this
+    // only reorders by tier, preserving that order within each tier.
+    const sorted = listings
+      .map((l, i) => ({ l, i }))
+      .sort((a, b) => tier(a.l) - tier(b.l) || a.i - b.i)
+      .map((x) => x.l);
+
+    const html = sorted
+      .map((l) => {
+        const tags = Array.isArray(l.tags) ? l.tags : [];
+        const badges = tags
+          .map((t) => '<span class="badge badge-' + esc(t) + '">' + esc(t.replace(/_/g, " ")) + "</span>")
+          .join("");
+        return (
+          '<div class="role-card"><div class="role-main"><a href="' +
+          esc(l.url) +
+          '" target="_blank" rel="noopener">' +
+          esc(l.company_name) +
+          " — " +
+          esc(l.title) +
+          '</a></div><div class="role-meta">' +
+          esc(l.location || "location n/a") +
+          badges +
+          "</div></div>"
+        );
+      })
+      .join("");
+
+    $("#new-roles-list").innerHTML = html || '<p class="empty">No new roles tracked — run npm run jobs-scan.</p>';
+  }
+
+  // ============================================================
+  // Command bar: Due / Pipeline (re-render already-fetched data)
+  // ============================================================
+
+  $("#due-btn").addEventListener("click", renderDue);
+  function renderDue() {
+    const due = (state.data && state.data.due) || [];
+    if (due.length === 0) {
+      setOutput("Due today", '<p class="empty">Nothing due. Cadence is clean.</p>');
+      return;
+    }
+    const items = due
+      .map(
+        (r) =>
+          "<li><strong>" +
+          esc(r.contact_name) +
+          "</strong> (" +
+          esc(r.company_name) +
+          ") — last touch " +
+          esc(r.days_since_last_outbound) +
+          "d ago, touch #" +
+          esc(r.outbound_count) +
+          "</li>"
+      )
+      .join("");
+    setOutput("Due today", "<ul>" + items + "</ul>");
+  }
+
+  $("#pipeline-btn").addEventListener("click", renderPipelineSummary);
+  function renderPipelineSummary() {
+    const counts = new Map();
+    for (const c of state.data.companies || []) {
+      const s = c.status || "unknown";
+      counts.set(s, (counts.get(s) || 0) + 1);
+    }
+    const lines = [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([k, v]) => "<li>" + esc(k) + ": " + v + "</li>")
+      .join("");
+    const gauge = "OUT " + state.data.weeklyOutbound + "/" + state.data.weeklyCap + " this week";
+    setOutput("Pipeline", "<ul>" + lines + "</ul><p>" + esc(gauge) + "</p>");
+  }
+
+  // ============================================================
+  // Command bar: Reply from <contact> / Applied to <company> / Draft for <contact>
+  // ============================================================
+
+  function populatePickers() {
+    const contactOptions = (state.data.contacts || [])
+      .map((c) => {
+        const co = companyById(c.company_id);
+        return '<option value="' + esc(c.id) + '">' + esc(c.name) + " (" + esc(co ? co.name : "unknown") + ")</option>";
+      })
+      .join("");
+    const companyOptions = (state.data.companies || [])
+      .map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name) + " — " + esc(c.status || "unknown") + "</option>")
+      .join("");
+
+    $("#reply-contact").innerHTML = '<option value="">Pick a contact…</option>' + contactOptions;
+    $("#draft-contact").innerHTML = '<option value="">Pick a contact…</option>' + contactOptions;
+    $("#applied-company").innerHTML = '<option value="">Pick a company…</option>' + companyOptions;
+  }
+
+  $("#reply-submit").addEventListener("click", async () => {
+    const contactId = $("#reply-contact").value;
+    const note = $("#reply-note").value.trim();
+    if (!contactId) return toast("Pick a contact first.", true);
+    try {
+      await fetchJSON("/api/touch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contactId,
+          channel: "linkedin_message",
+          direction: "inbound",
+          message: note || undefined,
+        }),
+      });
+      toast("Logged inbound reply.");
+      $("#reply-note").value = "";
+      await refreshData();
+    } catch (e) {
+      toast("Failed: " + e.message, true);
+    }
+  });
+
+  $("#applied-submit").addEventListener("click", async () => {
+    const companyId = $("#applied-company").value;
+    if (!companyId) return toast("Pick a company first.", true);
+    try {
+      await fetchJSON("/api/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ companyId, status: "applied" }),
+      });
+      toast("Marked applied.");
+      await refreshData();
+    } catch (e) {
+      toast("Failed: " + e.message, true);
+    }
+  });
+
+  $("#draft-submit").addEventListener("click", async () => {
+    const contactId = $("#draft-contact").value;
+    if (!contactId) return toast("Pick a contact first.", true);
+    setOutput("Drafting…", '<p class="empty">Calling the LLM — this can take a few seconds.</p>');
+    try {
+      const res = await fetchJSON("/api/draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contactId }),
+      });
+      state.pendingDraft = res;
+      renderDraft(res);
+    } catch (e) {
+      if (e.status === 403) {
+        setOutput("Draft refused", "<p>Refusing to draft — " + esc((e.body && e.body.flag) || "flagged contact") + ".</p>");
+      } else {
+        setOutput("Draft failed", "<p>" + esc(e.message) + "</p>");
+      }
+    }
+  });
+
+  function renderDraft(d) {
+    const warnA = d.warnA ? '<p class="warn">⚠ over the length cap — sending best-effort</p>' : "";
+    const warnB = d.warnB ? '<p class="warn">⚠ over the length cap — sending best-effort</p>' : "";
+    setOutput(
+      "Draft — " + d.contactName + " (" + d.companyName + ")",
+      '<div class="draft-variant"><h4>Variant A — tighter</h4><pre>' +
+        esc(d.variantA) +
+        "</pre>" +
+        warnA +
+        '<button type="button" data-variant="A">Logged: sent A</button></div>' +
+        '<div class="draft-variant"><h4>Variant B — warmer, hook-led</h4><pre>' +
+        esc(d.variantB) +
+        "</pre>" +
+        warnB +
+        '<button type="button" data-variant="B">Logged: sent B</button></div>'
+    );
+    $$("#output button[data-variant]").forEach((btn) => {
+      btn.addEventListener("click", () => logDraftSent(btn.dataset.variant));
+    });
+  }
+
+  async function logDraftSent(variant) {
+    const d = state.pendingDraft;
+    if (!d) return;
+    const message = variant === "A" ? d.variantA : d.variantB;
+    try {
+      await fetchJSON("/api/touch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contactId: d.contactId,
+          channel: "linkedin_message",
+          direction: "outbound",
+          message,
+        }),
+      });
+      toast("Logged. Sent variant " + variant + " to " + d.contactName + ".");
+      state.pendingDraft = null;
+      await refreshData();
+    } catch (e) {
+      toast("Failed to log: " + e.message, true);
+    }
+  }
+
+  // ============================================================
+  // Boot
+  // ============================================================
+
+  loadAll().catch((e) => toast("Failed to load CRM data: " + e.message, true));
+})();
+</script>
+
+</body>
+</html>

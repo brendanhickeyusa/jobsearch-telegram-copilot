@@ -18,21 +18,25 @@
  *   POST /api/draft   two LLM DM variants for a contact (src/draft.ts) — same
  *                      flag-check-refuses behavior as the bot's "draft for <name>";
  *                      needs OPENROUTER_API_KEY in .env.local, loaded below
+ *   GET  /dashboard   crm/dashboard.html — a single static file, no build step
  *
  * Due logic: a contact is due when their last touch was outbound, at least
  * `settings.followUpDays` ago, with fewer than `settings.parkAfterTouches`
  * total outbound touches, at a company in an active status. Untouched
  * contacts are NOT auto-due — the weekly review proposes those.
  *
- * No auth on any route, including /api/draft: this assumes localhost-only,
- * single-user access — the same trust model the rest of this API already
- * relies on.
+ * No auth on any route, including /dashboard and /api/draft: this assumes
+ * localhost-only, single-user access — the same trust model the rest of
+ * this API already relies on.
  */
 
 import { config } from "dotenv";
 config({ path: ".env.local" });
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { readFile as readFileAsync } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { loadData, saveData, DATA_FILE, type Company, type Contact, type CrmData, type Touch } from "./store";
 import { draftVariants, DraftRefusedError } from "../src/draft";
@@ -41,6 +45,12 @@ import type { JobsearchContact, JobsearchCompany, JobsearchTouchRecord } from ".
 
 const PORT = Number(process.env.CRM_PORT ?? 4477);
 const LOG = "[crm]";
+
+// GET /dashboard serves this static file — vanilla HTML/JS/CSS, no build
+// step. No auth on any route here (including /dashboard): this assumes
+// localhost-only, same trust model as the rest of the CRM API.
+const HERE = dirname(fileURLToPath(import.meta.url));
+const DASHBOARD_FILE = join(HERE, "dashboard.html");
 
 // ---------- derived views ----------
 
@@ -295,6 +305,13 @@ const server = createServer(async (req, res) => {
       }
     }
 
+    if (req.method === "GET" && url.pathname === "/dashboard") {
+      const html = await readFileAsync(DASHBOARD_FILE, "utf8");
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(html);
+      return;
+    }
+
     return send(res, 404, {
       error: "not found",
       endpoints: [
@@ -304,6 +321,7 @@ const server = createServer(async (req, res) => {
         "GET /api/news?tier=A",
         "GET /api/jobs",
         "POST /api/draft",
+        "GET /dashboard",
       ],
     });
   } catch (e) {
