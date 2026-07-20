@@ -12,6 +12,7 @@
     "find-chat-id": "tsx workers/find-chat-id.ts",
     "crm": "tsx crm/server.ts",
     "jobs-scan": "tsx crm/jobs-scan.ts",
+    "import-linkedin": "tsx scripts/import-linkedin.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

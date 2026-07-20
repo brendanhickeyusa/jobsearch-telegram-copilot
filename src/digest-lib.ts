@@ -90,24 +90,54 @@ export function composeNewsLines(items: JobsearchNewsItem[], max = 3): string[] 
   });
 }
 
+/** Company IDs with a confirmed 1st-degree contact, and separately with any warm_paths. */
+function warmCompanyTiers(data: JobsearchData): { firstDegree: Set<string>; warm: Set<string> } {
+  const firstDegree = new Set<string>();
+  const warm = new Set<string>();
+  for (const c of data.contacts) {
+    const id = String(c.company_id);
+    if (c.degree === "1st") firstDegree.add(id);
+    if ((c.warm_paths?.length ?? 0) > 0) warm.add(id);
+  }
+  return { firstDegree, warm };
+}
+
 /**
  * "🆕 Company — title" as an HTML link, one per company (newest listing per
  * company wins) so a board with many near-duplicate postings (e.g. a large
  * company's regional/vertical AE variants) can't crowd out every other
- * company, max 8 companies, newest-first. Talent-pool and location-unclear
- * listings are tagged inline rather than hidden — still real signal, just
- * not a live req to act on cold. Empty array when there's no fresh listings
- * (or jobsData is undefined — CRM predates this endpoint).
+ * company, max 8 companies. Newest-first by default (the /api/jobs response
+ * is already ordered newest-first) — unless `data` is passed, in which case
+ * companies with a confirmed 1st-degree contact sort first, then companies
+ * with any warm_paths, then newest-first within each tier. Talent-pool and
+ * location-unclear listings are tagged inline rather than hidden — still
+ * real signal, just not a live req to act on cold. Empty array when there's
+ * no fresh listings (or jobsData is undefined — CRM predates this endpoint).
  */
-export function composeNewRolesLines(jobsData: JobsearchJobsData | undefined, max = 8): string[] {
+export function composeNewRolesLines(
+  jobsData: JobsearchJobsData | undefined,
+  data?: JobsearchData,
+  max = 8
+): string[] {
   if (!jobsData || !jobsData.listings?.length) return [];
 
   const seenCompanies = new Set<string>();
-  const perCompany = jobsData.listings.filter((l) => {
+  let perCompany = jobsData.listings.filter((l) => {
     if (l.status !== "new" || seenCompanies.has(l.company_name)) return false;
     seenCompanies.add(l.company_name);
     return true;
   });
+
+  if (data) {
+    const { firstDegree, warm } = warmCompanyTiers(data);
+    const tier = (l: (typeof perCompany)[number]) => {
+      const id = String(l.company_id ?? "");
+      if (firstDegree.has(id)) return 0;
+      if (warm.has(id)) return 1;
+      return 2;
+    };
+    perCompany = [...perCompany].sort((a, b2) => tier(a) - tier(b2)); // stable — preserves newest-first within a tier
+  }
 
   return perCompany.slice(0, max).map((l) => {
     const tags = Array.isArray(l.tags) ? (l.tags as string[]) : [];
@@ -301,7 +331,7 @@ export async function composeDigestV2(
     sections.push("", composeWeekPlanProgressLine(plan, data));
   }
 
-  const newRolesLines = composeNewRolesLines(jobsData);
+  const newRolesLines = composeNewRolesLines(jobsData, data);
   if (newRolesLines.length > 0) {
     const newCompanyCount = new Set(
       (jobsData?.listings ?? []).filter((l) => l.status === "new").map((l) => l.company_name)
@@ -343,13 +373,19 @@ function repliesThisWeek(data: JobsearchData): number {
   }).length;
 }
 
-/** Highest-signal pending contact: most warm_paths, tie-broken by 2nd-degree + a pending invite. */
+/** Highest-signal pending contact: confirmed 1st-degree beats everything, then most warm_paths, then 2nd-degree + a pending invite. */
 export function findWarmestPending(data: JobsearchData): JobsearchContact | null {
   const candidates = data.contacts.filter(
-    (c) => (c.warm_paths?.length ?? 0) > 0 || (c.degree === "2nd" && /request/i.test(c.connection_status ?? ""))
+    (c) =>
+      c.degree === "1st" ||
+      (c.warm_paths?.length ?? 0) > 0 ||
+      (c.degree === "2nd" && /request/i.test(c.connection_status ?? ""))
   );
   if (candidates.length === 0) return null;
   candidates.sort((a, b2) => {
+    const tierA = a.degree === "1st" ? 1 : 0;
+    const tierB = b2.degree === "1st" ? 1 : 0;
+    if (tierA !== tierB) return tierB - tierA;
     const scoreA = a.warm_paths?.length ?? 0;
     const scoreB = b2.warm_paths?.length ?? 0;
     if (scoreA !== scoreB) return scoreB - scoreA;

@@ -50,7 +50,11 @@ export interface Contact {
   connection_status: string | null; // "none" | "requested" | "connected" | "replied"
   hook?: string | null;
   confidence?: string | null; // "high" | "medium" | "low"
-  flag?: string | null; // set to refuse drafting (e.g. "do not contact")
+  flag?: string | null; // set to refuse drafting (e.g. "do not contact") — blocking, checked by bot-worker.ts
+  /** Informational markers that do NOT block drafting — e.g. "linkedin_1st_degree" or
+   *  "linkedin_1st_degree_unconfirmed" (see scripts/import-linkedin.ts). Deliberately
+   *  separate from `flag`, which specifically means "refuse to draft outreach." */
+  tags?: string[];
   warm_paths?: string[];
   touches: Touch[];
 }

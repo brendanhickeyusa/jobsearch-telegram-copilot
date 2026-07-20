@@ -11,3 +11,7 @@ crm/data.json.tmp
 
 # demo render output (screenshots are committed under docs/, HTML is not)
 demo/out/
+
+# LinkedIn data exports (scripts/import-linkedin.ts input) — personal data, never commit
+Connections.csv
+*.linkedin.csv
