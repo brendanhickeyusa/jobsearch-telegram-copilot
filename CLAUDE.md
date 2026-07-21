@@ -10,8 +10,11 @@ When the user asks to get started ("set me up", "setup", "install"), walk them
 through this end-to-end. Do the work for them wherever possible; only send
 them elsewhere when a step genuinely requires their phone/browser.
 
-1. **Install deps**: run `npm install`, then `npm run typecheck` to confirm a
-   clean baseline.
+1. **Install deps**: run `npm install`. `voice.config.ts` is gitignored (same
+   pattern as `.env.local`) — if it doesn't exist yet, create it with
+   `cp voice.config.example.ts voice.config.ts` before the next step, or
+   `npm run typecheck` will fail on the missing import. Then run
+   `npm run typecheck` to confirm a clean baseline.
 
 2. **Telegram bot**: tell the user to open [@BotFather](https://t.me/BotFather)
    in Telegram, send `/newbot`, pick any name, and paste the token back here.
@@ -26,8 +29,8 @@ them elsewhere when a step genuinely requires their phone/browser.
    add it as `OPENROUTER_API_KEY`. The default model is cheap
    (`google/gemini-2.5-flash`); only suggest overriding `LLM_MODEL` if they ask.
 
-5. **Voice config — interview, don't lecture.** `voice.config.ts` ships as
-   placeholders. Ask the user, conversationally:
+5. **Voice config — interview, don't lecture.** `voice.config.ts` (your copy
+   from step 1) ships as placeholders. Ask the user, conversationally:
    - current role + the one-line differentiator ("X who also Y")
    - location and portfolio/proof link (`HOOK_URL`)
    - red lines: topics never to mention, metrics they're NOT allowed to cite
@@ -63,10 +66,10 @@ them elsewhere when a step genuinely requires their phone/browser.
 
 - **Never commit `.env.local`** or any token. If a token ever lands in a file
   that gets committed, tell the user to revoke it via BotFather/OpenRouter.
-- `voice.config.ts` contains the user's personal positioning. That's fine in
-  a PRIVATE clone — but if the user wants to push their copy to a public
-  repo, warn them it exposes their job-search strategy and offer to move
-  their values into a gitignored local override first.
+- `voice.config.ts` contains the user's personal positioning and is
+  gitignored by default (`voice.config.example.ts` is the committed generic
+  template) — it should never land in a commit. If you ever find it staged
+  or already committed, stop and flag it rather than pushing.
 - **One poller per bot token.** Never run two `bot-worker` instances, and stop
   the bot worker before running `find-chat-id` (getUpdates would 409-conflict).
 - State lives in `~/.local/share/jobsearch-copilot/` (poll offset, hooks.json,

@@ -1,10 +1,15 @@
 /**
- * ✏️ EDIT THIS FILE — it is the one place your personal outreach voice lives.
+ * Copy this file to voice.config.ts (same pattern as .env.example ->
+ * .env.local) and edit THAT copy — voice.config.ts is gitignored, so your
+ * personal positioning never lands in a commit or a public fork/PR:
+ *
+ *   cp voice.config.example.ts voice.config.ts
  *
  * Everything the LLM writes (DM drafts, news-hook angles, the weekly
  * narrative) is constrained by the rules and templates below. The defaults
- * are deliberately generic placeholders: fill in your own positioning,
- * templates, and red lines before using the drafter.
+ * here are deliberately generic placeholders: fill in your own positioning,
+ * templates, and red lines in your voice.config.ts copy before using the
+ * drafter.
  *
  * Keep it honest to how YOU write. The point of the voice rules is that a
  * recruiter can't tell a drafted message from one you typed yourself.

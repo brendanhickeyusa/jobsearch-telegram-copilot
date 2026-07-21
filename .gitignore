@@ -11,3 +11,7 @@ crm/data.json.tmp
 
 # demo render output (screenshots are committed under docs/, HTML is not)
 demo/out/
+
+# Your personal outreach voice/positioning. Never commit — see
+# voice.config.example.ts for the template (cp it to voice.config.ts).
+voice.config.ts
