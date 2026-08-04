@@ -117,19 +117,22 @@ async function main() {
 
     const titleFiltered = board.filter((j) => j.url && titleMatches(j.title, data.settings.roleKeywords));
 
-    // Location policy runs after title matching: denied listings are excluded
-    // entirely (never written to data.json), same tier as a title mismatch.
-    // "unclear" and talent-pool postings are kept but tagged, not hidden —
-    // they're still real signal, just not something to act on cold. See
-    // crm/location-policy.ts for why title+location are checked together.
+    // Location policy runs after title matching but excludes nothing: every
+    // title-matched listing is written to data.json and gets exactly one
+    // location tag (location_ok / location_denied / location_unclear) so
+    // callers can filter denied listings out of *their* view (digest,
+    // dashboard, bot) without the scanner ever discarding data permanently.
+    // No policy configured = default-open = everything tagged location_ok.
+    // See crm/location-policy.ts for why title+location are checked together.
     const policy = data.settings.locationPolicy;
     const matched: { job: BoardJob; tags: string[] }[] = [];
     for (const j of titleFiltered) {
       const tags: string[] = TALENT_POOL_RE.test(j.title) ? ["talent_pool"] : [];
       if (hasLocationPolicy(policy)) {
         const { decision } = classifyLocation(j.title, j.location, policy);
-        if (decision === "denied") continue;
-        if (decision === "unclear") tags.push("location_unclear");
+        tags.push(decision === "allowed" ? "location_ok" : decision === "denied" ? "location_denied" : "location_unclear");
+      } else {
+        tags.push("location_ok");
       }
       matched.push({ job: j, tags });
     }

@@ -117,13 +117,17 @@ function warmCompanyTiers(data: JobsearchData): { firstDegree: Set<string>; warm
 export function composeNewRolesLines(
   jobsData: JobsearchJobsData | undefined,
   data?: JobsearchData,
-  max = 8
+  max = 8,
+  includeLocationDenied = false
 ): string[] {
   if (!jobsData || !jobsData.listings?.length) return [];
 
   const seenCompanies = new Set<string>();
   let perCompany = jobsData.listings.filter((l) => {
-    if (l.status !== "new" || seenCompanies.has(l.company_name)) return false;
+    if (l.status !== "new") return false;
+    const tags = Array.isArray(l.tags) ? (l.tags as string[]) : [];
+    if (!includeLocationDenied && tags.includes("location_denied")) return false;
+    if (seenCompanies.has(l.company_name)) return false;
     seenCompanies.add(l.company_name);
     return true;
   });
@@ -142,7 +146,7 @@ export function composeNewRolesLines(
   return perCompany.slice(0, max).map((l) => {
     const tags = Array.isArray(l.tags) ? (l.tags as string[]) : [];
     const icon = tags.includes("talent_pool") ? "🗂️" : "🆕";
-    const suffix = tags.includes("location_unclear") ? " ❓loc" : "";
+    const suffix = tags.includes("location_unclear") ? " ❓loc" : tags.includes("location_denied") ? " 🚫loc" : "";
     return `${icon} <a href="${esc(l.url)}">${esc(l.company_name)} — ${esc(l.title)}</a>${suffix}`;
   });
 }
@@ -153,13 +157,17 @@ export function composeNewRolesLines(
  * postings doesn't blow past Telegram's message length limit. Each line
  * links to one representative listing for that company.
  */
-export function composeJobsSummary(jobsData: JobsearchJobsData | undefined): string {
+export function composeJobsSummary(jobsData: JobsearchJobsData | undefined, includeLocationDenied = false): string {
   if (!jobsData || !jobsData.listings?.length) {
     return card(header("🆕", "New roles"), i("Nothing tracked yet — run npm run jobs-scan."));
   }
   const byCompany = new Map<string, { count: number; url: string }>();
+  let includedCount = 0;
   for (const l of jobsData.listings) {
     if (l.status !== "new") continue;
+    const tags = Array.isArray(l.tags) ? (l.tags as string[]) : [];
+    if (!includeLocationDenied && tags.includes("location_denied")) continue;
+    includedCount++;
     const existing = byCompany.get(l.company_name);
     if (existing) existing.count++;
     else byCompany.set(l.company_name, { count: 1, url: l.url });
@@ -173,7 +181,7 @@ export function composeJobsSummary(jobsData: JobsearchJobsData | undefined): str
       ([company, { count, url }]) =>
         `🆕 <a href="${esc(url)}">${esc(company)}</a> — ${count} new role${count === 1 ? "" : "s"}`
     );
-  return card(header("🆕", `New roles (${jobsData.newCount} across ${byCompany.size} companies)`), lines.join("\n"));
+  return card(header("🆕", `New roles (${includedCount} across ${byCompany.size} companies)`), lines.join("\n"));
 }
 
 // ============================================================

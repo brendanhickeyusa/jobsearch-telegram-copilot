@@ -123,7 +123,11 @@
     color: #5b21b6;
   }
   .badge-location_unclear { background: #fee2e2; color: #991b1b; }
+  .badge-location_denied { background: #fecaca; color: #7f1d1d; }
   .badge-talent_pool { background: #ede9fe; color: #5b21b6; }
+
+  .show-all-locations { display: block; font-size: 13px; color: #4b5563; margin: 6px 0 10px; cursor: pointer; }
+  .role-card-denied { opacity: 0.65; background: #fff7f7; }
 
   .empty { color: #9ca3af; font-style: italic; }
   pre {
@@ -228,6 +232,9 @@
 
   <section id="new-roles-section">
     <h2>New Roles</h2>
+    <label class="show-all-locations">
+      <input type="checkbox" id="show-all-locations-toggle" /> Show all locations
+    </label>
     <div id="new-roles-list"></div>
   </section>
 
@@ -259,6 +266,7 @@
     jobs: null,        // GET /api/jobs response
     sort: { key: "company", dir: 1 },
     statusFilter: "all",
+    showAllLocations: false,
     pendingDraft: null, // { contactId, contactName, companyName, variantA, variantB, warnA, warnB }
   };
 
@@ -483,7 +491,12 @@
   }
 
   function renderNewRoles() {
-    const listings = ((state.jobs && state.jobs.listings) || []).filter((l) => l.status === "new");
+    const listings = ((state.jobs && state.jobs.listings) || []).filter((l) => {
+      if (l.status !== "new") return false;
+      if (state.showAllLocations) return true;
+      const tags = Array.isArray(l.tags) ? l.tags : [];
+      return !tags.includes("location_denied");
+    });
     const { firstDegree, warm } = warmCompanyTiers();
     const tier = (l) => {
       const id = String(l.company_id == null ? "" : l.company_id);
@@ -501,11 +514,15 @@
     const html = sorted
       .map((l) => {
         const tags = Array.isArray(l.tags) ? l.tags : [];
+        const isDenied = tags.includes("location_denied");
         const badges = tags
+          .filter((t) => t !== "location_ok") // the common case — not worth a badge
           .map((t) => '<span class="badge badge-' + esc(t) + '">' + esc(t.replace(/_/g, " ")) + "</span>")
           .join("");
         return (
-          '<div class="role-card"><div class="role-main"><a href="' +
+          '<div class="role-card' +
+          (isDenied ? " role-card-denied" : "") +
+          '"><div class="role-main"><a href="' +
           esc(l.url) +
           '" target="_blank" rel="noopener">' +
           esc(l.company_name) +
@@ -525,6 +542,11 @@
   // ============================================================
   // Command bar: Due / Pipeline (re-render already-fetched data)
   // ============================================================
+
+  $("#show-all-locations-toggle").addEventListener("change", (e) => {
+    state.showAllLocations = e.target.checked;
+    renderNewRoles();
+  });
 
   $("#due-btn").addEventListener("click", renderDue);
   function renderDue() {
