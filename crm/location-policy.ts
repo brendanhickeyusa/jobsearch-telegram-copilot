@@ -23,12 +23,19 @@
 export interface LocationPolicy {
   /**
    * Substrings (case-insensitive) that immediately allow a listing wherever
-   * they appear in title+location — office cities, home state/territory
-   * names, "US"/"USA", etc. One flat list rather than split by category
-   * (office/territory/remote): a listing only needs to match once, it
-   * doesn't need to declare which category it matched under.
+   * they appear in title+location — real geography: office cities, home
+   * state/territory names, etc. Matching one of these is sufficient on its
+   * own, no co-occurrence needed.
    */
-  allow: string[];
+  geoAllow: string[];
+  /**
+   * Substrings that only count as an allow signal together with a
+   * `remoteIndicators` match — ambiguous region/market labels like
+   * "US"/"USA" that can describe a company's market ("US customers")
+   * without the role itself being remote-eligible. A bare match here with
+   * no remote indicator present is not enough to allow the listing.
+   */
+  remoteAllow: string[];
   /**
    * Substrings that immediately deny a listing, even if an allow token is
    * also present. Checked first, and wins on conflict — a defensive
@@ -90,16 +97,22 @@ export function classifyLocation(
   const deny = containsAny(haystack, policy.deny);
   if (deny) return { decision: "denied", reason: `matched deny token "${deny}"` };
 
-  const allow = containsAny(haystack, policy.allow);
-  if (allow) return { decision: "allowed", reason: `matched allow token "${allow}"` };
+  const geoAllow = containsAny(haystack, policy.geoAllow);
+  if (geoAllow) return { decision: "allowed", reason: `matched geoAllow token "${geoAllow}"` };
 
   const remote = containsAny(haystack, policy.remoteIndicators);
-  if (remote) return { decision: "unclear", reason: "remote with no location signal either way" };
+  if (remote) {
+    const remoteAllow = containsAny(haystack, policy.remoteAllow);
+    if (remoteAllow) {
+      return { decision: "allowed", reason: `matched remoteAllow token "${remoteAllow}" with remote indicator "${remote}"` };
+    }
+    return { decision: "unclear", reason: "remote with no location signal either way" };
+  }
 
   return { decision: "denied", reason: "named location outside policy, and not remote" };
 }
 
 /** True when a real policy is configured. Unset/empty settings.locationPolicy = no filtering. */
 export function hasLocationPolicy(policy: LocationPolicy | undefined | null): policy is LocationPolicy {
-  return !!policy && (policy.allow.length > 0 || policy.deny.length > 0);
+  return !!policy && (policy.geoAllow.length > 0 || policy.remoteAllow.length > 0 || policy.deny.length > 0);
 }
