@@ -227,6 +227,7 @@ const HELP_TEXT = card(
   "• <code>due</code> — today's due list",
   "• <code>pipeline</code> — status counts + week summary",
   "• <code>jobs</code> — full new-roles list, grouped by company",
+  "• <code>jobs all</code> — same, including location-denied listings",
   "• <code>reply from &lt;name&gt; ...</code> — log an inbound reply",
   "• <code>applied to &lt;company&gt;</code> — mark a company applied",
   "• <code>draft for &lt;name&gt;</code> — draft two DM variants for a contact",
@@ -251,9 +252,9 @@ async function handlePipeline(data: JobsearchData): Promise<void> {
   await reply(composePipelineSummary(data));
 }
 
-async function handleJobs(): Promise<void> {
+async function handleJobs(includeLocationDenied: boolean): Promise<void> {
   const jobsData = await getJobsearchJobs();
-  await reply(composeJobsSummary(jobsData));
+  await reply(composeJobsSummary(jobsData, includeLocationDenied));
 }
 
 /** Builds the "which contact did you mean?" / confirm card for a reply-log intent. */
@@ -438,7 +439,13 @@ async function handleText(rawText: string): Promise<void> {
   }
   if (lower === "/jobs" || lower === "jobs") {
     await withCrm(async () => {
-      await handleJobs();
+      await handleJobs(false);
+    });
+    return;
+  }
+  if (lower === "/jobs all" || lower === "jobs all") {
+    await withCrm(async () => {
+      await handleJobs(true);
     });
     return;
   }
